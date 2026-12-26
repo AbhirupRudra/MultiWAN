@@ -1,0 +1,82 @@
+name: Build & Publish MultiWAN Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g., v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-binaries:
+    name: Build ${{ matrix.artifact }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: multiwan-windows.exe
+          - os: ubuntu-latest
+            artifact: multiwan-linux
+          - os: macos-latest
+            artifact: multiwan-macos
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install PyInstaller
+        run: python -m pip install --upgrade pip pyinstaller
+      - name: Build Standalone Executable
+        run: python build_executables.py
+      - name: Upload Binary Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/${{ matrix.artifact }}
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: build-binaries
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Built Binaries
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Package Browser Extension ZIP
+        run: |
+          cd browser_extension
+          zip -r ../release-assets/multiwan-browser-extension.zip .
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd release-assets
+          chmod +x multiwan-linux multiwan-macos || true
+          sha256sum multiwan-windows.exe multiwan-linux multiwan-macos multiwan-browser-extension.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: MultiWAN ${{ inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          files: |
+            release-assets/multiwan-windows.exe
+            release-assets/multiwan-linux
+            release-assets/multiwan-macos
+            release-assets/multiwan-browser-extension.zip
+            release-assets/SHA256SUMS.txt

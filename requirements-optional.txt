@@ -1,0 +1,6 @@
+# Optional (for developers building from source):
+# Enables magnet:? links & full DHT/uTP across all adapters
+libtorrent>=2.0.9
+
+# Enables building single-file standalone executables via build_executables.py
+pyinstaller>=6.0.0
